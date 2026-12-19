@@ -1,0 +1,34 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sorana-hermes
+    steps:
+      # pyproject.toml resolves sorana-client from ../sorana-client-python:
+      # check it out next to this repository.
+      - uses: actions/checkout@v6
+        with:
+          path: sorana-hermes
+      - uses: actions/checkout@v6
+        with:
+          repository: drkr-io/sorana-client-python
+          path: sorana-client-python
+      - uses: astral-sh/setup-uv@v7
+        with:
+          working-directory: sorana-hermes
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      # The integration tests need the engine checkout; run the rest.
+      - run: uv run pytest -q -m "not integration"

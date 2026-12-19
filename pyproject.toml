@@ -1,0 +1,58 @@
+[project]
+name = "sorana-hermes"
+version = "0.1.0"
+description = "Hermes Agent plugin: real-time voice calls through the Sorana voice engine"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "The Sorana authors" }]
+# Hermes installs these into its own environment when the plugin is
+# enabled, next to its exact pins (grpcio 1.84, protobuf 6.33 at v0.23.3),
+# which sorana-client accepts. The plugin needs nothing else: media, VAD,
+# turn detection, ASR, TTS and Matrix calls run in Sorana, and Matrix text
+# goes through Hermes's own Matrix adapter.
+dependencies = [
+    "sorana-client>=0.1,<0.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/drkr-io/sorana-hermes"
+Source = "https://github.com/drkr-io/sorana-hermes"
+Issues = "https://github.com/drkr-io/sorana-hermes/issues"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+]
+
+# Development resolves sorana-client from a sibling checkout; see README.
+[tool.uv.sources]
+sorana-client = { path = "../sorana-client-python", editable = true }
+
+# Hermes loads the repository root as a directory plugin (plugin.yaml next
+# to __init__.py); it is not installed as a distribution.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = ["-p", "plugin_root"]
+markers = ["integration: runs a sorana daemon built from the engine checkout"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests poll for conditions and raise inside the context managers under test.
+"tests/*" = ["ASYNC109", "ASYNC110", "PT012"]

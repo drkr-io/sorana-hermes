@@ -1,0 +1,72 @@
+name: sorana-hermes
+version: 0.1.0
+description: Real-time, interruptible voice calls with Hermes over Matrix, through the Sorana voice engine.
+manifest_version: 2
+api_version: 1
+license: Apache-2.0
+homepage: https://github.com/drkr-io/sorana-hermes
+tags: [gateway, matrix, voice]
+hooks:
+  - pre_gateway_dispatch
+  - pre_llm_call
+  - on_stream_delta
+  - on_stream_end
+provides_tools:
+  - matrix_call_ring
+config_schema:
+  socket:
+    type: str
+    default: ""
+    description: Sorana agent socket; empty means Sorana's default path.
+  address:
+    type: str
+    default: ""
+    description: host:port of Sorana's mTLS listener, used instead of the socket when Sorana runs on another host.
+  ca_file:
+    type: str
+    default: ""
+    description: CA that signed Sorana's server certificate (mTLS only).
+  cert_file:
+    type: str
+    default: ""
+    description: Client certificate chain whose URI SAN is the plugin's Sorana principal (mTLS only).
+  key_file:
+    type: str
+    default: ""
+    description: Client private key (mTLS only).
+  server_name:
+    type: str
+    default: ""
+    description: Name checked against Sorana's certificate when it differs from the address host (mTLS only).
+  greeting:
+    type: str
+    default: "Hey! What's up?"
+    description: Spoken when the assistant picks up a call the user started; empty for none.
+  language:
+    type: str
+    default: ""
+    description: BCP 47 language for accepted calls; empty means Sorana's default.
+  call_user:
+    type: str
+    default: ""
+    description: Matrix user ID the ring tool calls, through the existing DM with them.
+  ring_hours_start:
+    type: str
+    default: "09:00"
+    description: Start of the hours in which the assistant may ring unasked (HH:MM).
+  ring_hours_end:
+    type: str
+    default: "22:00"
+    description: End of those hours (HH:MM).
+  ring_hours_timezone:
+    type: str
+    default: "UTC"
+    description: IANA time zone of the ring hours.
+  snapshot_turns:
+    type: int
+    default: 6
+    description: DM turns copied into a call's first turn when the DM has no compaction summary.
+  snapshot_tokens:
+    type: int
+    default: 2000
+    description: Token budget of that DM snapshot (estimated at 4 characters per token).
