@@ -103,10 +103,12 @@ All settings below belong under `plugins.entries.sorana-hermes.settings` in Herm
 | `ring_hours_timezone` | `UTC` | IANA time zone for ring hours. |
 | `snapshot_turns` | `6` | Recent user turns and replies to include when no DM summary exists. |
 | `snapshot_tokens` | `2000` | DM context budget, estimated at four characters per token. Zero disables the snapshot. |
+| `backchannel_kinds` | Unset | Comma-separated Sorana Reaction kinds, in order of preference, that Sorana may play as short acknowledgements ("mm-hm") in your pauses. Each must be configured in Sorana's `reactions.kinds`. |
 
 ## During a call
 
 - **Speech and tools.** Text after a tool call starts a separate Sorana response. The plugin converts voice tags such as `<laugh>`, `<sigh>`, `<|emotion:joy|>`, `<|style:…|>`, `<|prosody:pause|>` and `<|sfx:laughter|>` to Sorana expressions and strips the tags from speech and Matrix text. Background work such as `/btw`, reviews, cron jobs and delegated children stays silent.
+- **How you sound.** When Sorana's `acoustic.prosody` is on, a turn can carry a model-only note when your voice stands out against earlier in the call: faster, louder, higher-pitched or more hesitant. The note is measured from the audio, not posted to Matrix, and omitted when nothing stands out.
 - **Interruptions.** If Hermes is still generating, it can redirect the running turn to the new words. Otherwise, a new turn gets a note about which part of the interrupted reply played and which part did not. A redirected turn sees what it generated instead. If Sorana reopens an utterance because the caller kept talking, the plugin stops the old turn, edits the transcript notice and dispatches the revised text when it commits. Expiry or hangup can also stop a running turn.
 - **Restarts.** With Sorana's `resume` feature, reconnecting within the daemon's grace window lets the gateway continue the same call and replay missed events. Protect `~/.hermes/plugin-data/sorana-hermes/`: `seqs.json` tracks handled messages and `calls.json` can contain caller, room, thread and session identifiers, turn revisions and a pending opening note. A plugin hot reload keeps the running connection; restart the gateway to apply updates.
 

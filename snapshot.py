@@ -114,6 +114,38 @@ def heard_note(text: str, report: v1.DeliveryReport | None) -> str:
     )
 
 
+#: |z| from which a prosody feature counts as standing out, and as strongly so.
+PROSODY_Z = 1.0
+PROSODY_Z_STRONG = 2.0
+
+# Feature -> (words when above the call's baseline, words when below).
+_PROSODY_WORDS = {
+    v1.PROSODY_FEATURE_KIND_RATE: ("faster", "slower"),
+    v1.PROSODY_FEATURE_KIND_ENERGY_MEAN: ("louder", "quieter"),
+    v1.PROSODY_FEATURE_KIND_PITCH_MEAN: ("higher-pitched", "lower-pitched"),
+    v1.PROSODY_FEATURE_KIND_PITCH_SD: ("with livelier intonation", "with flatter intonation"),
+    v1.PROSODY_FEATURE_KIND_PAUSE_RATIO: ("more hesitantly, with more pauses", "more fluently, with fewer pauses"),
+}
+
+
+def prosody_note(obs: v1.AcousticObservation) -> str:
+    """The note on how the user's voice in a turn differed from earlier in
+    the call; empty when nothing stands out or there is no baseline yet."""
+    said = []
+    for f in obs.features:
+        words = _PROSODY_WORDS.get(f.kind)
+        if words is None or not f.HasField("z") or abs(f.z) < PROSODY_Z:
+            continue
+        said.append(("much " if abs(f.z) >= PROSODY_Z_STRONG else "") + words[0 if f.z > 0 else 1])
+    if not said:
+        return ""
+    return (
+        "[Voice call: compared with earlier in this call, the user spoke "
+        f"{', '.join(said)} in this turn. Measured from the audio, not certain; "
+        "let it inform your tone, don't mention it.]"
+    )
+
+
 def notes_context(notes: Iterable[str]) -> str:
     return "\n".join(notes)
 

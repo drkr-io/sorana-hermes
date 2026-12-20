@@ -70,3 +70,7 @@ config_schema:
     type: int
     default: 2000
     description: Token budget of that DM snapshot (estimated at 4 characters per token).
+  backchannel_kinds:
+    type: str
+    default: ""
+    description: Comma-separated Sorana Reaction kinds, in order of preference, that Sorana may play as short acknowledgements in the user's pauses; empty for none.

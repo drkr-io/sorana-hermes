@@ -45,6 +45,9 @@ THREAD_NAME = "📞 Voice call"
 END_SETTLE_S = 0.3
 #: How long the ring tool waits for Sorana's answer to call.dial.
 DIAL_TIMEOUT_S = 30.0
+#: How long a Hermes turn waits for its Turn's acoustic observation, once the
+#: call has had one: Sorana sends it shortly after the commit.
+OBSERVATION_WAIT_S = 0.5
 
 _TERMINAL = frozenset(
     {
@@ -127,6 +130,9 @@ class Call:
         self.events: dict[str, str] = {}  # Sorana Turn ID -> message ID of its last dispatch
         self.withdrawn: set[str] = set()  # message IDs dispatched for Turns Sorana reopened
         self.notices: dict[str, str] = {}  # Sorana Turn ID -> event ID of its 🎙️ notice
+        self.observations: dict[str, v1.AcousticObservation] = {}  # by Sorana Turn ID
+        self._observed = asyncio.Event()
+        self.observed_any = False  # Sorana sends acoustic observations in this call
         self.ended = False
         self._ops: asyncio.Queue[Callable[[], Awaitable[None]] | None] = asyncio.Queue()
         self._worker = asyncio.create_task(self._work(), name=f"sorana-hermes-{session.id}")
@@ -153,6 +159,26 @@ class Call:
         self._ops.put_nowait(None)
         with contextlib.suppress(asyncio.CancelledError):
             await self._worker
+
+    def observe(self, m: v1.AcousticObservation) -> None:
+        self.observations[m.turn_id] = m
+        self.observed_any = True
+        self._observed.set()
+
+    async def observation(self, turn_id: str, revision: int, wait: float) -> v1.AcousticObservation | None:
+        """The acoustic observation of ``turn_id`` at ``revision`` or later,
+        waiting up to ``wait`` seconds: Sorana sends it shortly after the
+        commit."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + wait
+        while (m := self.observations.get(turn_id)) is None or m.revision < revision:
+            left = end - loop.time()
+            if left <= 0:
+                return None
+            self._observed.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._observed.wait(), left)
+        return m
 
     def thread_root(self) -> asyncio.Future[str]:
         """The call's Matrix thread root; posts it on first use."""
@@ -380,6 +406,8 @@ class Bridge:
         self.store.put(session.id, record)
         call = self.calls[session.id] = Call(self, session, record)
         call.thread_root()
+        if self.settings.backchannel_kinds:
+            await session.reaction_policy(self.settings.backchannel_kinds)
         if spoken:
             call.say(spoken)
 
@@ -436,6 +464,11 @@ class Bridge:
         lane.due = t.turn_id
         self._foreign.clear()
         await adapter.handle_message(event)
+
+    async def on_observation(self, session: sorana_client.Session, m: v1.AcousticObservation) -> None:
+        call = self.calls.get(session.id)
+        if call is not None and not call.ended:
+            call.observe(m)
 
     async def on_reopened(self, session: sorana_client.Session, m: v1.TurnReopened) -> None:
         call = self.calls.get(session.id)
@@ -746,6 +779,13 @@ class Bridge:
         if lane.notes:
             parts.append(snapshot.notes_context(lane.notes.values()))
             lane.notes.clear()
+        turn = next((t for t, m in call.events.items() if m == message_id), None) if message_id else None
+        if turn is not None:
+            wait = OBSERVATION_WAIT_S if call.observed_any else 0.0
+            obs = await call.observation(turn, call.record.dispatched.get(turn, 0), wait)
+            call.observations.pop(turn, None)
+            if obs is not None and (note := snapshot.prosody_note(obs)):
+                parts.append(note)
         return "\n\n".join(parts)
 
     def _dm_snapshot(self, dm_key: str) -> str:
@@ -785,6 +825,9 @@ class CallHandler(sorana_client.SessionHandler):
 
     async def on_turn_reopened(self, m: v1.TurnReopened) -> None:
         await self.bridge.on_reopened(self.session, m)
+
+    async def on_acoustic_observation(self, m: v1.AcousticObservation) -> None:
+        await self.bridge.on_observation(self.session, m)
 
     async def on_response_state(self, m: v1.ResponseState) -> None:
         await self.bridge.on_response_state(self.session, m)

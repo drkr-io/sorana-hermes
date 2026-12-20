@@ -23,6 +23,7 @@ class Settings:
     ring_hours: RingHours = field(default_factory=lambda: RingHours.parse("09:00", "22:00", "UTC"))
     snapshot_turns: int = 6
     snapshot_tokens: int = 2000
+    backchannel_kinds: tuple[str, ...] = ()
 
     @classmethod
     def load(cls, get: Callable[[str, Any], Any]) -> Settings:
@@ -55,5 +56,6 @@ class Settings:
             ),
             snapshot_turns=number("snapshot_turns", d.snapshot_turns),
             snapshot_tokens=number("snapshot_tokens", d.snapshot_tokens),
+            backchannel_kinds=tuple(k.strip() for k in text("backchannel_kinds", "").split(",") if k.strip()),
             **mtls,
         )
