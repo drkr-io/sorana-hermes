@@ -183,7 +183,7 @@ async def test_barge_in_redirecting_the_running_turn_speaks_its_answer(engine: t
     await conn.recv("response_delta")
 
     # The user talks over the story while Hermes still generates it: Hermes
-    # redirects the running turn, whose next iteration answers the new words.
+    # redirects the running turn, reusing its iteration for the new words.
     await commit(conn, 3, "u2", "stop, a short one")
     assert (await spoken(conn, "u2")).strip() == "Once upon a time, the end."
     [turn] = runner.turns
@@ -191,3 +191,28 @@ async def test_barge_in_redirecting_the_running_turn_speaks_its_answer(engine: t
     # The cut story is withdrawn, not finished.
     assert any(m.response_cancel.response_id == story for m in conn.seen if m.HasField("response_cancel"))
     assert not any(m.response_done.response_id == story for m in conn.seen if m.HasField("response_done"))
+
+
+async def test_redirect_before_first_word_ignores_late_text(
+    engine: tuple[Any, Conn], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bridge, conn = engine
+    runner = bridge.adapter.gateway
+
+    def stream(turn: Any, sid: str) -> None:
+        # Force the ordering where an old delta crosses the end hook on its
+        # separate worker. Both requests have the same hook identity.
+        key = (sid, turn.turn_id, 1)
+        bridge.call_soon(bridge.on_stream_end, *key, "", False)
+        bridge.call_soon(bridge.on_delta, *key, "stale")
+        bridge.call_soon(bridge.on_stream_end, *key, "Replacement.", True)
+        bridge.call_soon(bridge.on_stream_end, *key, "Replacement.", True)
+        bridge.call_soon(bridge.on_delta, *key, "late")
+
+    monkeypatch.setattr(runner, "_stream", stream)
+    await conn.send("s1", 1, session_started=v1.SessionStarted(metadata={"matrix.room_id": ROOM}))
+    await commit(conn, 2, "u1", "tell me a story")
+    assert await spoken(conn, "u1") == "Replacement."
+    await commit(conn, 3, "u2", "again")
+    assert await spoken(conn, "u2") == "Replacement."
+    assert [m.response_start.turn_id for m in conn.seen if m.response_start.turn_id] == ["u1", "u2"]

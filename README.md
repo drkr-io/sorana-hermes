@@ -136,7 +136,7 @@ Alongside `pre_gateway_dispatch`, `pre_llm_call`, `on_stream_delta` and `on_stre
 - `SessionStore`: `peek_session_id`, `lookup_by_session_key`, `load_transcript`.
 - `gateway.session_context._SESSION_TURN_EVENT` and `gateway.run_turn_setup_guard.cancel_preagent_setup`.
 
-Stream callbacks run on separate workers, so `on_stream_end` may arrive before the last delta. A redirected turn keeps its turn ID and streams the new answer in the next iteration.
+Stream callbacks run on separate workers, so `on_stream_end` may arrive before the last delta. A redirected turn can reuse both its turn ID and iteration. In that case the plugin speaks the successful request's final text so late words from the cancelled request cannot leak through.
 
 ## Contributing and license
 

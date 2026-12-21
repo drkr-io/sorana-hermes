@@ -91,6 +91,7 @@ class Lane:
         self.past_turns: set[str] = set()
         self.runs: dict[str, str] = {}  # Hermes turn ID -> message ID of the message it answers
         self.done_keys: set[tuple[str, int]] = set()
+        self.unfinished: set[tuple[str, int]] = set()
         self.reply: Reply | None = None
         self.notes: dict[str, str] = {}  # response ID -> heard note for the next turn
 
@@ -677,7 +678,7 @@ class Bridge:
             return
         call, lane = found
         key = (turn_id, iteration)
-        if key in lane.done_keys or not lane.is_current(turn_id):
+        if key in lane.done_keys or key in lane.unfinished or not lane.is_current(turn_id):
             return
         reply = self._reply_for(call, lane, key)
         if reply is None:
@@ -693,18 +694,30 @@ class Bridge:
         call, lane = found
         key = (turn_id, iteration)
         if not finished:
-            # Superseded by new words, stopped or failed: withdraw the rest.
+            # Hermes can refund the iteration and retry with the same key.
+            # Delta and end hooks run on separate workers: late cancelled text
+            # is indistinguishable from retry deltas. Trust only the next
+            # successful end's complete text for this key.
             log.info("sorana-hermes: Hermes turn %s ended unfinished in the %s lane", turn_id, lane.kind)
-            lane.done_keys.add(key)
+            lane.unfinished.add(key)
             if lane.reply is not None and lane.reply.key == key:
                 call.cancel(lane.reply)
                 lane.reply = None
+            return
+        if key in lane.unfinished:
+            self._finish_reply(call, lane, key, final_text)
             return
         assert self.loop is not None
         self.loop.call_later(END_SETTLE_S, self._finish_reply, call, lane, key, final_text)
 
     def _finish_reply(self, call: Call, lane: Lane, key: tuple[str, int], final_text: str) -> None:
-        if call.ended or key in lane.done_keys or not lane.is_current(key[0]):
+        if call.ended or key in lane.done_keys:
+            return
+        if not final_text and (lane.reply is None or lane.reply.key != key):
+            # Tool-only iteration: no speech and no reason to consume a pending turn.
+            lane.done_keys.add(key)
+            return
+        if not lane.is_current(key[0]):
             return
         reply = self._reply_for(call, lane, key)
         lane.done_keys.add(key)

@@ -8,7 +8,7 @@ modules, and runs agent turns the way that gateway does:
 - ``pre_llm_call`` on the agent thread, once per turn;
 - stream hooks on one worker thread per callback;
 - busy input in interrupt mode: a new message in a session whose model
-  request is streaming redirects the running turn (same turn ID, next
+  request is streaming redirects the running turn (same turn ID and
   iteration); otherwise it stops the running turn and queues the message
   as the next turn;
 - run generations: an interrupt bumps the session's generation, and a
@@ -386,12 +386,12 @@ class GatewayRunner:  # gateway/run.py
 
     def _stream(self, turn: Turn, sid: str) -> None:
         """The turn's model requests, streaming word by word on this agent
-        thread. A redirect cancels the request and the next iteration answers
-        the correction (agent/turn_iteration_prep.py:372-408)."""
-        iteration, needs_break = 1, False
+        thread. A redirect refunds the cancelled request's iteration
+        (agent/turn_iteration_prep.py:490-495)."""
+        needs_break = False
         while True:
             # agent/stream_delivery.py:414-421
-            base = {"turn_id": turn.turn_id, "iteration": iteration, "session_id": sid}
+            base = {"turn_id": turn.turn_id, "iteration": 1, "session_id": sid}
             base |= {"model": "stub", "provider": "stub", "surface": "matrix"}
             redirected = False
             turn.model_active = True
@@ -414,7 +414,7 @@ class GatewayRunner:  # gateway/run.py
                 correction = turn.pending_redirect.get()
                 turn.redirects.append(correction)
                 turn.reply = self.reply(correction)
-                iteration, needs_break = iteration + 1, True
+                needs_break = True
                 continue
             turn.finished = not turn.stop.is_set()
             # agent/chat_completion_helpers.py:2422-2424 (finished) or :2418-2420 (interrupted)
