@@ -759,8 +759,7 @@ class Bridge:
         return lane.reply
 
     async def context_for(self, session_id: str, turn_id: str = "", message_id: str = "") -> str:
-        """pre_llm_call: the call's first-turn note with the DM snapshot, and
-        the heard notes of replies the user did not hear in full.
+        """pre_llm_call: live speaking guidance, first-turn DM context and delivery notes.
         ``message_id`` is that of the message the Hermes turn answers."""
         found = self.lane_for(session_id)
         if found is None:
@@ -783,12 +782,14 @@ class Bridge:
             return ""
         if message_id and turn_id:
             lane.runs[turn_id] = message_id
-        parts = []
+        # Hermes discards pre_llm_call context after each turn.
+        parts = [snapshot.LIVE_CALL_CONTEXT]
         if lane is call.thread_lane and call.record.opening:
-            opening, call.record.opening = call.record.opening, ""
+            parts.append(call.record.opening)
+            call.record.opening = ""
             self.store.save()
-            snap = await asyncio.to_thread(self._dm_snapshot, call.record.dm_key)
-            parts.append(snapshot.first_turn_context(opening, snap))
+            if snap := await asyncio.to_thread(self._dm_snapshot, call.record.dm_key):
+                parts.append(snap)
         if lane.notes:
             parts.append(snapshot.notes_context(lane.notes.values()))
             lane.notes.clear()

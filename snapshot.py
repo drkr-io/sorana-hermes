@@ -82,14 +82,14 @@ def _recent_turns(transcript: Sequence[dict[str, Any]], turns: int) -> list[str]
     return lines
 
 
-def first_turn_context(opening: str, snapshot: str) -> str:
-    """The note on a call's first turn."""
-    parts = ["[Voice call: this conversation is a live voice call with the user. What you write is spoken aloud.]"]
-    if opening:
-        parts.append(opening)
-    if snapshot:
-        parts.append(snapshot)
-    return "\n\n".join(parts)
+LIVE_CALL_CONTEXT = (
+    "[Voice call: You're on a live voice call. Your reply is spoken aloud. "
+    "For everyday conversation, don't overthink it. Answer promptly in one or two short, "
+    "natural sentences, then leave room for the caller. Lead with the answer, not a preamble. "
+    "Match their language and tone. If they interrupt or correct you, follow their latest words. "
+    "If you misheard something important, ask one brief question. Avoid Markdown and long lists. "
+    "Take time to verify facts or actions when needed; never guess just to be fast.]"
+)
 
 
 _CONFIDENCE = {

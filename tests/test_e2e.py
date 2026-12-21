@@ -208,6 +208,8 @@ async def test_call_converses_through_hermes(hermes: Hermes, sorana_bin: Path, w
         assert turn1.text == "hello there"
         assert turn1.session_key == f"{DM_KEY}:{root}"
         # Its first turn sees the greeting and a snapshot of the DM.
+        await until(lambda: turn1.context)
+        assert "live voice call" in turn1.context
         assert "The user just called you" in turn1.context
         assert "Hi there!" in turn1.context
         assert "oat milk" in turn1.context
@@ -227,6 +229,7 @@ async def test_call_converses_through_hermes(hermes: Hermes, sorana_bin: Path, w
         assert "hello to you too" in turn2.context
         assert "<laugh>" not in turn2.context
         assert "oat milk" not in turn2.context
+        assert "live voice call" in turn2.context
 
         # Hermes's Matrix text in the call's thread is a notice, without voice tags.
         text = [c for _, c in gw.adapter.sent if c["body"].startswith("Ha ")]
@@ -272,8 +275,9 @@ async def test_call_survives_a_gateway_restart(hermes: Hermes, sorana_bin: Path,
         assert second.adapter.threads == []
         turn = (await until(lambda: second.runner.turns))[0]
         assert turn.session_key == thread_key
-        assert "The user just called you" not in turn.context  # the first turn already had it
         await until(lambda: second.ended(v1.RESPONSE_STATE_KIND_COMPLETED))
+        assert "live voice call" in turn.context
+        assert "The user just called you" not in turn.context  # the first turn already had it
 
         await detach(sock, sid)
         await until(lambda: sid not in second.bridge.calls)
