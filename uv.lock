@@ -188,7 +188,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "grpcio", specifier = "==1.84.*" },
+    { name = "grpcio", specifier = ">=1.84,<1.87" },
     { name = "protobuf", specifier = ">=5.29,<6.34" },
 ]
 

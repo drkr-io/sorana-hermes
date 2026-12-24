@@ -17,14 +17,14 @@ jobs:
     steps:
       # pyproject.toml resolves sorana-client from ../sorana-client-python:
       # check it out next to this repository.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           path: sorana-hermes
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: drkr-io/sorana-client-python
           path: sorana-client-python
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           working-directory: sorana-hermes
       - run: uv sync --locked
